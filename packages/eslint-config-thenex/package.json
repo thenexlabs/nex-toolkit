@@ -1,5 +1,5 @@
 {
-  "name": "@nextechlabs/eslint-config-nex",
+  "name": "@nextechlabs/eslint-config-thenex",
   "version": "1.1.2",
   "description": "Eslint config for NexDex",
   "main": "lib/index.js",
