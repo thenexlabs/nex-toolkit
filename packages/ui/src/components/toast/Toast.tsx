@@ -87,7 +87,7 @@ export function Toaster({ className }: { className?: string }) {
           className="relative grid grid-cols-[3px_1fr_auto] items-start gap-3 overflow-hidden rounded-card border border-line bg-raised py-3 pr-3 text-fg shadow-elevation-md"
         >
           <span aria-hidden="true" className={cn("h-full w-[3px] rounded-r-sm", bar[t.tone ?? "neutral"])} />
-          <div className="grid gap-0.5">
+          <div className="grid gap-0.5 [overflow-wrap:anywhere]">
             <T.Title className="text-sm font-medium">{t.title}</T.Title>
             {t.description ? <T.Description className="text-xs text-fg-muted">{t.description}</T.Description> : null}
           </div>

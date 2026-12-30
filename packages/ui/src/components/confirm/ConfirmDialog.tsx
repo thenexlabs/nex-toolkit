@@ -76,7 +76,10 @@ export function useConfirm() {
       confirm({ ...next, notice: true }).then(() => undefined),
     [confirm],
   );
-  React.useEffect(() => () => resolver.current?.(false), []);
+  React.useEffect(() => () => {
+    resolver.current?.(false);
+    resolver.current = null;
+  }, []);
   // The confirm button was disabled while the action ran, which drops focus: put it back for the retry.
   const confirmRef = React.useRef<HTMLButtonElement>(null);
   React.useEffect(() => {
@@ -89,17 +92,20 @@ export function useConfirm() {
   const accept = async () => {
     if (!typedOk || busy) return;
     if (!options?.action || options.notice) return finish(true);
+    // A different question can replace this one while the action is pending.
+    const pending = resolver.current;
     setBusy(true);
     setError(null);
     try {
       const message = await options.action();
+      if (resolver.current !== pending) return;
       if (typeof message === "string" && message) setError(message);
       else finish(true);
     } catch {
+      if (resolver.current !== pending) return;
       setError(options.failureText ?? "That did not work. Nothing was changed; try again.");
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
   const block = (event: Event) => {
     if (busy) event.preventDefault();
@@ -107,7 +113,7 @@ export function useConfirm() {
 
   const tone = options?.tone ?? "neutral";
   const dialog = (
-    <Modal open={open} onOpenChange={(next) => !next && !busy && finish(false)}>
+    <Modal open={open} onOpenChange={(next) => !next && !busy && finish(!!options?.notice)}>
       <ModalContent
         size="sm"
         showClose={false}

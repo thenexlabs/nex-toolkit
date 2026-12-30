@@ -22,7 +22,9 @@ export interface TabsProps<T extends string = string>
 
 const sizes = { sm: "px-2.5 py-1.5 text-xs", md: "px-3 py-2.5 text-sm" } as const;
 
-const tabId = (id: string, value: string) => `${id}-tab-${value}`;
+// ARIA splits references at whitespace. Keep encoded values separate from literal ones like "a%20b".
+const tabId = (id: string, value: string) =>
+  /\s/.test(value) ? `${id}-tab:${value.replace(/[%\s]/g, encodeURIComponent)}` : `${id}-tab-${value}`;
 const panelId = (id: string) => `${id}-panel`;
 
 /**

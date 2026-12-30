@@ -44,8 +44,9 @@ export const Switch = React.forwardRef<HTMLButtonElement, SwitchProps>(function 
       aria-disabled={loading || undefined}
       disabled={disabled}
       onClick={(event) => {
+        if (loading) return;
         onClick?.(event);
-        if (!event.defaultPrevented && !loading) onCheckedChange(!checked);
+        if (!event.defaultPrevented) onCheckedChange(!checked);
       }}
       className={cn(
         "group relative inline-flex shrink-0 items-center rounded-pill border font-mono font-semibold",

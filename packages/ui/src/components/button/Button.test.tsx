@@ -102,3 +102,18 @@ describe("Button", () => {
     expect(link.getAttribute("tabindex")).toBe("-1");
   });
 });
+
+it.each(["disabled", "loading"] as const)("blocks link activation while %s, including child clicks", (state) => {
+  const onClick = vi.fn();
+  const childClick = vi.fn();
+  const link = <a href="#detail" onClick={childClick}>Details</a>;
+  const { rerender } = render(<Button asChild {...{ [state]: true }} onClick={onClick}>{link}</Button>);
+  const anchor = screen.getByRole("link");
+  expect(fireEvent.click(anchor, { detail: 0 })).toBe(false);
+  expect(childClick).not.toHaveBeenCalled();
+  expect(onClick).not.toHaveBeenCalled();
+  rerender(<Button asChild onClick={onClick}>{link}</Button>);
+  expect(fireEvent.click(anchor)).toBe(true);
+  expect(childClick).toHaveBeenCalledOnce();
+  expect(onClick).toHaveBeenCalledOnce();
+});

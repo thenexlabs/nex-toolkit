@@ -1,5 +1,6 @@
 import * as React from "react";
 import * as Dialog from "@radix-ui/react-dialog";
+import { Slottable } from "@radix-ui/react-slot";
 import { cn } from "../../lib/cn";
 
 /**
@@ -28,6 +29,7 @@ export interface ModalContentProps extends React.ComponentPropsWithoutRef<typeof
 
 export const ModalContent = React.forwardRef<React.ElementRef<typeof Dialog.Content>, ModalContentProps>(
   function ModalContent({ className, size = "md", showClose = true, children, ...props }, ref) {
+    const opener = React.useRef<Element | null>(null);
     return (
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-overlay bg-scrim/70" />
@@ -35,14 +37,28 @@ export const ModalContent = React.forwardRef<React.ElementRef<typeof Dialog.Cont
           ref={ref}
           className={cn(
             "fixed left-1/2 top-1/2 z-modal grid w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4",
+            "max-h-[calc(100dvh-2rem)] overflow-y-auto",
             "rounded-modal border border-line bg-raised p-6 text-fg shadow-elevation-lg",
             "focus-visible:outline-none",
             sizes[size],
             className,
           )}
           {...props}
+          onOpenAutoFocus={(event) => {
+            opener.current = document.activeElement;
+            props.onOpenAutoFocus?.(event);
+          }}
+          onCloseAutoFocus={(event) => {
+            props.onCloseAutoFocus?.(event);
+            const target = opener.current;
+            if (event.defaultPrevented || !(target instanceof HTMLElement)) return;
+            // Give Radix first chance to restore its trigger. Controlled dialogs may have none.
+            queueMicrotask(() => {
+              if (document.activeElement === document.body && target.isConnected) target.focus();
+            });
+          }}
         >
-          {children}
+          {props.asChild ? <Slottable>{children}</Slottable> : children}
           {showClose ? (
             <Dialog.Close
               aria-label="Close"

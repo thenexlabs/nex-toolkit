@@ -47,13 +47,16 @@ export interface FieldProps {
 /** Label + control + hint/error, with ids and aria wired automatically. */
 export function Field({ label, hint, error, className, children }: FieldProps) {
   const autoId = React.useId();
-  const id = (children.props as { id?: string }).id ?? autoId;
+  const child = children.props as { id?: string; "aria-describedby"?: string };
+  const id = child.id ?? autoId;
   const msgId = `${id}-msg`;
   const msg = error ?? hint;
+  const describedBy = new Set(child["aria-describedby"]?.split(/\s+/).filter(Boolean));
+  if (msg) describedBy.add(msgId);
 
   const control = React.cloneElement(children as React.ReactElement<Record<string, unknown>>, {
     id,
-    "aria-describedby": msg ? msgId : undefined,
+    "aria-describedby": [...describedBy].join(" ") || undefined,
     ...(error ? { "aria-invalid": true } : null),
   });
 
