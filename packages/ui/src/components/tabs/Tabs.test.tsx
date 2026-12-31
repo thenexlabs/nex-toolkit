@@ -46,3 +46,23 @@ describe("Tabs", () => {
     expect(screen.getByRole("tab", { name: "Modules" }).tabIndex).toBe(0);
   });
 });
+
+it("names the panel when a tab value contains spaces", () => {
+  render(
+    <>
+      <Tabs id="files" label="Files" value="in progress" onValueChange={() => {}} tabs={[
+        { value: "in progress", label: "Working" }, { value: "in%20progress", label: "Other" },
+      ]} />
+      <TabPanel tabsId="files" value="in progress">Draft</TabPanel>
+    </>,
+  );
+  const tab = screen.getByRole("tab", { name: "Working" });
+  expect(screen.getByRole("tabpanel", { name: "Working" }).getAttribute("aria-labelledby")).toBe(tab.id);
+  expect(tab.id).not.toBe(screen.getByRole("tab", { name: "Other" }).id);
+});
+
+it("keeps the original id when a tab has a literal percent sign", () => {
+  render(<Tabs id="zoom" label="Zoom" value="100%" onValueChange={() => {}}
+    tabs={[{ value: "100%", label: "Actual size" }]} />);
+  expect(screen.getByRole("tab").id).toBe("zoom-tab-100%");
+});

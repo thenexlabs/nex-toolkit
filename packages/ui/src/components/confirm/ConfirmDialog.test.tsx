@@ -73,3 +73,53 @@ describe("useConfirm", () => {
     await expect(result).resolves.toBe(true);
   });
 });
+
+it("does not accept a replacement question when the previous action finishes", async () => {
+  render(<Harness />);
+  let release!: () => void;
+  let first!: Promise<boolean>;
+  let second!: Promise<boolean>;
+  act(() => {
+    first = ask({ title: "Save?", action: () => new Promise<void>((resolve) => { release = resolve; }) });
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  act(() => { second = ask({ title: "Delete?" }); });
+  await expect(first).resolves.toBe(false);
+  await act(async () => { release(); });
+  screen.getByRole("dialog", { name: "Delete?" });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await expect(second).resolves.toBe(false);
+});
+
+it("acknowledges a notice on Escape but cancels a question", async () => {
+  render(<Harness />);
+  for (const notice of [false, true]) {
+    let result!: Promise<boolean>;
+    act(() => { result = ask({ title: "Export", notice }); });
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await expect(result).resolves.toBe(notice);
+  }
+});
+
+it("keeps a rejected action open even when the caller supplied an empty failure message", async () => {
+  render(<Harness />);
+  act(() => { void ask({ title: "Save?", failureText: "", action: () => Promise.reject() }); });
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Continue" })); });
+  screen.getByRole("dialog", { name: "Save?" });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+});
+
+it("ignores a late error from the old question while the new action is busy", async () => {
+  render(<Harness />);
+  let reject!: () => void;
+  let release!: () => void;
+  act(() => { void ask({ title: "First", action: () => new Promise<void>((_, fail) => { reject = fail; }) }); });
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  act(() => { void ask({ title: "Second", action: () => new Promise<void>((done) => { release = done; }) }); });
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await act(async () => { reject(); });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("dialog").getAttribute("aria-busy")).toBe("true");
+  await act(async () => { release(); });
+  expect(screen.queryByRole("dialog")).toBeNull();
+});

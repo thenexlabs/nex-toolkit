@@ -95,6 +95,11 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
         aria-disabled={inactive || undefined}
         tabIndex={inactive ? -1 : undefined}
         {...props}
+        onClickCapture={inactive ? (event) => {
+          // Slot runs the child's click handler first, so intercept activation during capture.
+          event.preventDefault();
+          event.stopPropagation();
+        } : props.onClickCapture}
       >
         {children}
       </Slot>

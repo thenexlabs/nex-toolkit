@@ -34,3 +34,18 @@ describe("Switch", () => {
     expect(screen.getByRole("switch").textContent).toBe("");
   });
 });
+
+it("ignores the caller's click handler while saving and resumes it afterwards", () => {
+  const onClick = vi.fn();
+  const props = { "aria-label": "Feed", checked: true, onClick, onCheckedChange: vi.fn() };
+  const { rerender } = render(<Switch {...props} loading />);
+  const control = screen.getByRole("switch");
+  control.focus();
+  fireEvent.click(control);
+  expect(onClick).not.toHaveBeenCalled();
+  rerender(<Switch {...props} />);
+  expect(document.activeElement).toBe(control);
+  fireEvent.click(control);
+  expect(onClick).toHaveBeenCalledOnce();
+  expect(props.onCheckedChange).toHaveBeenCalledWith(false);
+});
