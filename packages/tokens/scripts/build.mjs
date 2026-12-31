@@ -73,7 +73,7 @@ ${B}[data-theme="dark"],
 ${B} [data-theme="dark"],
 ${B}.dark,
 ${B} .dark {
-  color-scheme: dark;
+  --${PREFIX}-scheme: dark;
 ${modeVars(b, "dark")}
 }
 
@@ -81,7 +81,7 @@ ${B}[data-theme="light"],
 ${B} [data-theme="light"],
 ${B}.light,
 ${B} .light {
-  color-scheme: light;
+  --${PREFIX}-scheme: light;
 ${modeVars(b, "light")}
 }
 `;
@@ -110,13 +110,13 @@ ${fontVars(T.defaultBrand)}
 :root,
 [data-theme="dark"],
 .dark {
-  color-scheme: dark;
+  --${PREFIX}-scheme: dark;
 ${modeVars(T.defaultBrand, "dark")}
 }
 
 [data-theme="light"],
 .light {
-  color-scheme: light;
+  --${PREFIX}-scheme: light;
 ${modeVars(T.defaultBrand, "light")}
 }
 
@@ -131,6 +131,7 @@ html,
 [data-theme],
 .light,
 .dark {
+  color-scheme: var(--${PREFIX}-scheme);
   background-color: rgb(var(--${PREFIX}-color-canvas));
   color: rgb(var(--${PREFIX}-color-fg));
   font-family: var(--${PREFIX}-font-sans);
@@ -249,13 +250,13 @@ export const cssVar = ${JSON.stringify(cssVar, null, 2)};
 const legacy = ${JSON.stringify(legacy, null, 2)};
 /** CSS colour with alpha from a semantic token: withAlpha("accent", 0.12) */
 export function withAlpha(name, alpha) {
-  if (!(name in cssVar.color)) throw new Error("Unknown NEX colour token: " + name);
+  if (!Object.hasOwn(cssVar.color, name)) throw new Error("Unknown NEX colour token: " + name);
   return "rgb(var(--${PREFIX}-color-" + name + ") / " + alpha + ")";
 }
 /** Theme colours for the legacy @nextechlabs/nexdex-uikit (styled-components). */
 export function toLegacyKitColors(mode = "dark", brand = "${T.defaultBrand}") {
-  if (!legacy[brand]) throw new Error("Unknown brand: " + brand);
-  if (!legacy[brand][mode]) throw new Error("mode must be 'dark' or 'light'");
+  if (!Object.hasOwn(legacy, brand)) throw new Error("Unknown brand: " + brand);
+  if (!Object.hasOwn(legacy[brand], mode)) throw new Error("mode must be 'dark' or 'light'");
   return JSON.parse(JSON.stringify(legacy[brand][mode]));
 }
 `;
@@ -313,7 +314,6 @@ const presetBody = `
 const colors = ${JSON.stringify(twColors, null, 2)};
 const shadows = ${JSON.stringify(Object.fromEntries(shadowNames.map((k) => [k, `var(--${PREFIX}-shadow-${k})`])), null, 2)};
 const radiusRole = ${JSON.stringify(Object.fromEntries(Object.keys(T.radiusRole).map((k) => [k, `var(--${PREFIX}-radius-${k})`])), null, 2)};
-const fontSize = ${JSON.stringify(T.typography.fontSize, null, 2)};
 const zIndex = ${JSON.stringify(Object.fromEntries(Object.entries(T.zIndex).map(([k, v]) => [k, String(v)])), null, 2)};
 const duration = ${JSON.stringify(T.motion.duration, null, 2)};
 const easing = ${JSON.stringify(T.motion.easing, null, 2)};
@@ -322,9 +322,8 @@ const letterSpacing = { caps: "var(--${PREFIX}-tracking-caps)" };
 
 /**
  * Build the NEX Tailwind preset.
- * Everything is added under theme.extend with NEW names, so adding the preset
- * to an existing site does not change any existing class — except fonts
- * (sans/mono), which you can defer with { fonts: false }.
+ * The preset extends the theme with token utilities and the two hero sizes.
+ * Use { fonts: false } to keep the site's sans and mono families.
  *
  * @param {{ fonts?: boolean, colorNamespace?: string }} [options]
  *   colorNamespace: nest colours, e.g. "nex" -> bg-nex-accent (use if names collide).
@@ -335,7 +334,7 @@ function createNexPreset(options = {}) {
     colors: colorNamespace ? { [colorNamespace]: colors } : colors,
     boxShadow: shadows,
     borderRadius: radiusRole,
-    fontSize,
+    fontSize: ${JSON.stringify({ "6xl": T.typography.fontSize["6xl"], "7xl": T.typography.fontSize["7xl"] })},
     zIndex,
     transitionDuration: duration,
     transitionTimingFunction: easing,

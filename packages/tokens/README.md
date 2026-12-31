@@ -18,7 +18,7 @@ Dark is the default mode. `data-theme="light"` switches to light, either on `<ht
 | Export | What it is |
 |---|---|
 | `@thenexlabs/tokens/tokens.css` | CSS custom properties (`--nex-*`). Dark is the default; `data-theme="light"` (or `.light`) swaps to light. **Defines variables only and styles nothing.** |
-| `@thenexlabs/tokens/base.css` | Optional global base styles: body colours, fonts, focus ring, selection, reduced motion. |
+| `@thenexlabs/tokens/base.css` | Optional global base styles: body colours, native colour scheme, fonts, focus ring, selection, reduced motion. |
 | `@thenexlabs/tokens/tailwind` | Tailwind preset (3.3+). Adds new class names under `extend`. |
 | `@thenexlabs/tokens` | JS/TS: `tokens`, `cssVar`, `withAlpha()`, `toLegacyKitColors()` |
 | `@thenexlabs/tokens/tokens.json` | Everything as JSON, for scripts and AI agents |
@@ -77,7 +77,7 @@ module.exports = {
 };
 ```
 
-The preset only *adds* new names (including `font-display`), so no existing classes change. The exception is `font-sans` and `font-mono`, which switch to Public Sans and JetBrains Mono. To hold that back for now, use `require("@thenexlabs/tokens/tailwind").createNexPreset({ fonts: false })`. If any colour names collide with ones you already have, use `createNexPreset({ colorNamespace: "nex" })`. That turns `bg-accent` into `bg-nex-accent`.
+The preset adds token names under `theme.extend`. It sets `text-6xl` and `text-7xl` to Tailwind's default headline sizes and leaves the rest of your type scale alone. The `font-sans` and `font-mono` classes switch to the brand fonts. To hold that back for now, use `require("@thenexlabs/tokens/tailwind").createNexPreset({ fonts: false })`. If any colour names collide with ones you already have, use `createNexPreset({ colorNamespace: "nex" })`. That turns `bg-accent` into `bg-nex-accent`.
 
 **4. Base styles (optional, later).** `import "@thenexlabs/tokens/base.css"` once you want the design system to own body colour, fonts and the focus ring.
 

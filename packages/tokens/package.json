@@ -37,7 +37,7 @@
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node scripts/build.mjs && node --test scripts/check.mjs",
+    "test": "node scripts/build.mjs && node --test scripts/check.mjs scripts/guardrails.test.mjs",
     "prepare": "node scripts/build.mjs",
     "prepublishOnly": "npm test"
   },

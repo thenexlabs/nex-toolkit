@@ -56,17 +56,30 @@ test("colours are 6-digit hex", () => {
   for (const [name, v] of allColours()) assert.match(v, /^#[0-9A-Fa-f]{6}$/, name);
 });
 
+// Shadows can mix short or long hex (including alpha) with RGB functions.
+function* shadowColours(shadow) {
+  for (const [, digits] of shadow.matchAll(/#([\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})\b/gi)) {
+    yield "#" + (digits.length <= 4 ? digits.slice(0, 3).replace(/./g, "$&$&") : digits.slice(0, 6));
+  }
+  for (const [, args] of shadow.matchAll(/\brgba?\(([^)]*)\)/gi)) {
+    const channels = args.trim().split(/[\s,/]+/, 3);
+    if (channels.length !== 3 || !channels.every((v) => /^[+-]?[\d.]+%?$/.test(v))) continue;
+    yield "#" + channels.map((v) => {
+      const value = v.endsWith("%") ? parseFloat(v) * 255 / 100 : Number(v);
+      return Math.round(Math.max(0, Math.min(255, value))).toString(16).padStart(2, "0");
+    }).join("");
+  }
+}
+
 test("no cyan (brand rule)", () => {
   for (const [name, v] of allColours()) {
     const { h, s } = hsl(v);
     assert.ok(!(h >= 165 && h <= 205 && s > 0.15), `${name} ${v} is cyan (hue ${h.toFixed(0)}°)`);
   }
-  // Shadows embed rgb() literals — check those too.
   for (const [b, brand] of Object.entries(T.brands)) {
     for (const mode of Object.keys(brand.modes)) {
       for (const [k, v] of Object.entries(brand.modes[mode].shadow)) {
-        for (const m of v.matchAll(/rgb\((\d+) (\d+) (\d+)/g)) {
-          const hex = "#" + m.slice(1, 4).map((n) => Number(n).toString(16).padStart(2, "0")).join("");
+        for (const hex of shadowColours(v)) {
           const { h, s } = hsl(hex);
           assert.ok(!(h >= 165 && h <= 205 && s > 0.15), `${b}.${mode}.shadow.${k} contains cyan ${hex}`);
         }
@@ -126,7 +139,7 @@ for (const [b, brand] of Object.entries(T.brands)) {
 }
 
 test("generated outputs exist and load", () => {
-  for (const f of ["tokens.css", "base.css", "tokens.json", "index.mjs", "index.cjs", "index.d.ts", "tailwind-preset.cjs", "tailwind-preset.mjs"]) {
+  for (const f of ["tokens.css", "base.css", "tokens.json", "index.mjs", "index.cjs", "index.d.ts", "tailwind-preset.cjs", "tailwind-preset.mjs", "tailwind-preset.d.ts"]) {
     assert.ok(existsSync(join(root, "dist", f)), `dist/${f} missing — run yarn build`);
   }
   const preset = require("../dist/tailwind-preset.cjs");
@@ -153,4 +166,80 @@ test("generated outputs exist and load", () => {
   assert.match(css, /--nex-color-canvas: 11 13 12;/);
   assert.match(css, /--nex-font-sans: var\(--nex-font-geist/);
   assert.doesNotMatch(css, /\bbody\s*\{/, "tokens.css must not style elements — that belongs in base.css");
+});
+
+test("tokens.css defines only variables, base.css opts into the native colour scheme", () => {
+  const css = readFileSync(join(root, "dist/tokens.css"), "utf8");
+  const base = readFileSync(join(root, "dist/base.css"), "utf8");
+  for (const [, block] of css.matchAll(/\{([^{}]*)\}/g)) {
+    for (const declaration of block.split(";").map((s) => s.trim()).filter(Boolean)) {
+      assert.match(declaration, /^--nex-[\w-]+:/);
+    }
+  }
+  assert.match(css, /--nex-scheme: dark;/);
+  assert.match(css, /--nex-scheme: light;/);
+  assert.match(base, /color-scheme: var\(--nex-scheme\);/);
+});
+
+test("the preset adds only the two documented headline sizes", async () => {
+  for (const preset of [require("../dist/tailwind-preset.cjs"), (await import("../dist/tailwind-preset.mjs")).default]) {
+    const sizes = preset.theme.extend.fontSize ?? {};
+    assert.equal(sizes["5xl"], undefined);
+    assert.equal(sizes.base, undefined);
+    assert.deepEqual(sizes, { "6xl": T.typography.fontSize["6xl"], "7xl": T.typography.fontSize["7xl"] });
+  }
+});
+
+test("status text is checked on cards as well as the canvas", () => {
+  for (const role of ["accent", "success", "warning", "danger", "info"]) {
+    for (const bg of ["canvas", "surface"]) {
+      assert.ok(T.contrastPairs.some(([f, b, min]) => f === role + "-text" && b === bg && min >= 4.5), role + " on " + bg);
+    }
+  }
+});
+
+test("field text, placeholders and table headers have contrast checks", () => {
+  for (const fg of ["fg", "fg-muted", "fg-subtle"]) {
+    for (const bg of ["sunken", "raised"]) {
+      assert.ok(T.contrastPairs.some(([f, b, min]) => f === fg && b === bg && min >= 4.5), fg + " on " + bg);
+    }
+  }
+});
+
+test("withAlpha rejects inherited names instead of referencing absent variables", async () => {
+  for (const lib of [require("../dist/index.cjs"), await import("../dist/index.mjs")]) {
+    for (const name of ["constructor", "toString", "__proto__"]) {
+      assert.throws(() => lib.withAlpha(name, 0.5), /Unknown NEX colour token/);
+    }
+    assert.equal(lib.withAlpha("fg-muted", 0), "rgb(var(--nex-color-fg-muted) / 0)");
+  }
+});
+
+test("legacy colours reject inherited mode and brand names", async () => {
+  for (const lib of [require("../dist/index.cjs"), await import("../dist/index.mjs")]) {
+    for (const name of ["__proto__", "constructor", "toString"]) {
+      assert.throws(() => lib.toLegacyKitColors(name), /mode must be/);
+      assert.throws(() => lib.toLegacyKitColors("dark", name), /Unknown brand/);
+    }
+    assert.deepEqual(lib.toLegacyKitColors(), lib.toLegacyKitColors("dark", "nex"));
+  }
+});
+
+// Brand parity alone passes if a role disappears from every brand at once.
+test("the preset includes the documented colour and shadow names", () => {
+  const { colors, boxShadow } = require("../dist/tailwind-preset.cjs").theme.extend;
+  const roles = ["accent", "success", "warning", "danger", "info"];
+  for (const name of [
+    "canvas", "surface", "raised", "sunken", "scrim", "frame", "frame-raised", "frame-line", "selected", "key",
+    "fg", "fg-muted", "fg-subtle", "fg-disabled", "line", "line-strong", "focus", "accent-hover",
+    ...roles.flatMap((role) => [role, "on-" + role, role + "-text"]),
+  ]) {
+    assert.ok(colors[name], "missing colour " + name);
+  }
+  for (const name of [
+    "elevation-sm", "elevation-md", "elevation-lg", "glow-sm", "glow-md", "glow-lg",
+    "focus", "key", "key-accent", "well", "panel", "selected",
+  ]) {
+    assert.ok(boxShadow[name], "missing shadow " + name);
+  }
 });
