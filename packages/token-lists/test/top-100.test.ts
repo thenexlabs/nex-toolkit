@@ -3,7 +3,10 @@ import { request } from "graphql-request";
 import fetchTop100 from "../src/top-100";
 import tokens from "../src/tokens/nexdex-top-100.json";
 
-jest.mock("graphql-request", () => ({ ...jest.requireActual("graphql-request"), request: jest.fn() }));
+jest.mock("graphql-request", () => ({
+  ...jest.requireActual<typeof import("graphql-request")>("graphql-request"),
+  request: jest.fn(),
+}));
 
 const query = request as jest.Mock;
 const [first, second] = tokens;
@@ -65,4 +68,31 @@ it("loads the Top 100 module in CI outside GitHub Actions", () => {
   } finally {
     process.env = env;
   }
+});
+
+it("keeps distinct schema-valid names and symbols when punctuation matters", async () => {
+  const a = { ...first, name: "A-B", symbol: "A-B" };
+  const b = { ...second, name: "AB", symbol: "AB" };
+  query.mockResolvedValueOnce(trades(a, b));
+  await fetchTop100();
+  expect(fs.writeFileSync).toHaveBeenCalledWith(
+    expect.stringMatching(/nexdex-top-100\.json$/),
+    JSON.stringify(
+      [a, b].map((token) => ({ ...token, chainId: 56 })),
+      null,
+      2
+    )
+  );
+});
+
+it("refreshes available logos on each fetch", async () => {
+  query.mockResolvedValue(trades(first));
+  await fetchTop100();
+  expect(fs.writeFileSync).toHaveBeenLastCalledWith(expect.any(String), expect.stringContaining(first.logoURI));
+  jest.spyOn(fs, "readdirSync").mockReturnValueOnce([]);
+  await fetchTop100();
+  expect(fs.writeFileSync).toHaveBeenLastCalledWith(
+    expect.any(String),
+    expect.stringContaining(`https://assets.trustwalletapp.com/blockchains/smartchain/assets/${first.address}/logo.png`)
+  );
 });

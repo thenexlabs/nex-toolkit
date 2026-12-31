@@ -1,13 +1,14 @@
+import { ethers } from "ethers";
 import Cookies from "js-cookie";
 import { graphql } from "msw";
 import PancakeProfileSdk from "./profile-sdk";
 import { IPFS_GATEWAY, profileApi, profileSubgraphApi } from "./constants/common";
 import { existingAddress1 } from "./mocks/mockAddresses";
-import { getErc721Contract } from "./utils/contractHelpers";
+import { getErc721Contract, getProfileContract } from "./utils/contractHelpers";
 import { server, rest } from "./mocks/server";
 
 jest.mock("./utils/contractHelpers");
-jest.mock("js-cookie", () => ({ set: jest.fn() }));
+jest.mock("js-cookie", () => ({ set: jest.fn(), remove: jest.fn() }));
 
 const sdk = new PancakeProfileSdk();
 
@@ -88,4 +89,62 @@ it("keeps an inactive profile without fetching an avatar or writing a cookie", a
   expect(result?.profile).toMatchObject({ isActive: false, tokenId: 0, nft: undefined });
   expect(getErc721Contract).not.toHaveBeenCalled();
   expect(Cookies.set).not.toHaveBeenCalled();
+});
+
+it("honors the documented positional provider and chain when creating the profile contract", () => {
+  const provider = new ethers.providers.JsonRpcProvider("https://example.com", 97);
+  const custom = new PancakeProfileSdk(provider, 97);
+  expect(custom.provider).toBe(provider);
+  expect(custom.chainId).toBe(97);
+  expect(getProfileContract).toHaveBeenLastCalledWith(provider, 97);
+});
+
+it.each(["inactive", "unregistered"])("clears the active preview when the profile becomes %s", async (state) => {
+  jest.clearAllMocks();
+  await sdk.getProfile(existingAddress1);
+  expect(Cookies.set).toHaveBeenCalledTimes(1);
+  expect(Cookies.remove).not.toHaveBeenCalled();
+  if (state === "inactive") {
+    (sdk.profileContract.getUserProfile as jest.Mock).mockResolvedValueOnce([123, 3000, 2, "", 0, false]);
+  } else {
+    (sdk.profileContract.hasRegistered as jest.Mock).mockResolvedValueOnce(false);
+  }
+  const result = await sdk.getProfile(existingAddress1);
+  expect(result?.hasRegistered).toBe(state === "inactive");
+  expect(Cookies.remove).toHaveBeenCalledWith(`profile_${existingAddress1}`, {
+    domain: "pancakeswap.finance",
+    secure: true,
+  });
+  expect(Cookies.set).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the unregistered response when preview removal is blocked", async () => {
+  (sdk.profileContract.hasRegistered as jest.Mock).mockResolvedValueOnce(false);
+  (Cookies.remove as jest.Mock).mockImplementationOnce(() => {
+    throw new Error("Cookies disabled");
+  });
+  await expect(sdk.getProfile(existingAddress1)).resolves.toEqual({ hasRegistered: false, profile: null });
+});
+
+it.each([
+  ["ipfs://example/sleepy/sunny.png", "sunny"],
+  ["https://example.com/sunny.png?previous=sleepy", "sunny"],
+  ["ipfs://example/sleepyhead.png", undefined],
+  ["ipfs://example/001-Chef-Mixie.png", undefined],
+])("matches only the image filename from the right collection for %s", async (image, expected) => {
+  server.use(rest.get(`${IPFS_GATEWAY}/ipfs/:hash/sleepy.json`, (req, res, ctx) => res(ctx.json({ image }))));
+  const result = await sdk.getProfile(existingAddress1);
+  expect(result?.profile?.nft?.identifier).toBe(expected);
+  if (!expected) expect(result?.profile?.nft).toBeNull();
+});
+
+it("treats a missing team as absent without logging a TypeError", async () => {
+  const errors = jest.spyOn(console, "error");
+  try {
+    (sdk.profileContract.getTeamProfile as jest.Mock).mockResolvedValueOnce(null);
+    await expect(sdk.getTeam(2)).resolves.toBeNull();
+    expect(errors).not.toHaveBeenCalled();
+  } finally {
+    errors.mockRestore();
+  }
 });

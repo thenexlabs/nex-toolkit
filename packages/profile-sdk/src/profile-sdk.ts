@@ -15,6 +15,20 @@ type SdkConstructorArguments = {
   chainId?: number;
 };
 
+const updatePreview = (address: string, preview?: { username: string; avatar?: string }) => {
+  const key = `profile_${address}`;
+  const options = { domain: "pancakeswap.finance", secure: true };
+  try {
+    if (preview) {
+      Cookies.set(key, preview, { ...options, expires: 30 });
+    } else {
+      Cookies.remove(key, options);
+    }
+  } catch {
+    // A blocked cookie must not change the profile response.
+  }
+};
+
 class PancakeProfileSdk {
   provider = simpleRpcProvider;
 
@@ -22,9 +36,14 @@ class PancakeProfileSdk {
 
   profileContract: Contract;
 
-  constructor(args?: SdkConstructorArguments) {
-    if (args?.provider) this.provider = args.provider;
-    if (args?.chainId) this.chainId = args.chainId;
+  constructor(provider: ethers.providers.JsonRpcProvider, chainId?: number);
+
+  constructor(args?: SdkConstructorArguments);
+
+  constructor(args?: SdkConstructorArguments | ethers.providers.JsonRpcProvider, chainId?: number) {
+    const options = ethers.providers.Provider.isProvider(args) ? { provider: args, chainId } : args;
+    if (options?.provider) this.provider = options.provider;
+    if (options?.chainId) this.chainId = options.chainId;
     this.profileContract = getProfileContract(this.provider, this.chainId);
   }
 
@@ -107,18 +126,13 @@ class PancakeProfileSdk {
    */
   getTeam = async (teamId: number): Promise<Team | null> => {
     try {
-      const {
-        0: teamName,
-        2: numberUsers,
-        3: numberPoints,
-        4: isJoinable,
-      } = await this.profileContract.getTeamProfile(teamId);
+      const team = await this.profileContract.getTeamProfile(teamId);
       const staticTeamInfo = teamsList.find((staticTeam) => staticTeam.id === teamId);
-
-      if (!staticTeamInfo) {
+      if (!team || !staticTeamInfo) {
         return null;
       }
 
+      const { 0: teamName, 2: numberUsers, 3: numberPoints, 4: isJoinable } = team;
       return {
         ...staticTeamInfo,
         isJoinable,
@@ -144,6 +158,7 @@ class PancakeProfileSdk {
       const hasRegistered = (await this.profileContract.hasRegistered(address)) as boolean;
 
       if (!hasRegistered) {
+        updatePreview(address);
         return { hasRegistered, profile: null };
       }
 
@@ -158,20 +173,9 @@ class PancakeProfileSdk {
       if (isActive) {
         nft = await getNftByTokenId(nftAddress, tokenId, this.provider, this.chainId);
         const avatar = nft ? `https://pancakeswap.finance/images/nfts/${nft.images.sm}` : undefined;
-        // Save the preview image in a cookie so it can be used on the exchange
-        // TODO v2: optional (and configurable) Cookies.set
-        try {
-          Cookies.set(
-            `profile_${address}`,
-            {
-              username,
-              avatar,
-            },
-            { domain: "pancakeswap.finance", secure: true, expires: 30 }
-          );
-        } catch {
-          // Browsers can block cookies even when the profile was fetched successfully.
-        }
+        updatePreview(address, { username, avatar });
+      } else {
+        updatePreview(address);
       }
 
       const profile: Profile = {

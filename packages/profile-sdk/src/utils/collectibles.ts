@@ -1,24 +1,21 @@
 import { ethers } from "ethers";
 import Nfts, { nftSources } from "../constants/nfts";
 import { IPFS_GATEWAY } from "../constants/common";
-import { Nft, NftUriData } from "../types";
+import { Nft, NftType, NftUriData } from "../types";
 import { getNftAddress } from "./addressHelpers";
 import { getErc721Contract } from "./contractHelpers";
 
-/**
- * Gets the identifier key based on the nft address
- * Helpful for looking up the key when all you have is the address
- */
-export const getIdentifierKeyFromAddress = (nftAddress: string, chainId: number): string | null => {
-  if (typeof nftAddress !== "string" || !nftAddress) {
-    return null;
-  }
-  const nftSource = Object.values(nftSources).find((nftSourceEntry) => {
-    const address = getNftAddress(nftSourceEntry.address, chainId);
+const getNftType = (nftAddress: string, chainId: number): NftType | undefined => {
+  if (typeof nftAddress !== "string" || !nftAddress) return undefined;
+  return Object.values(NftType).find((type) => {
+    const address = getNftAddress(nftSources[type].address, chainId);
     return address?.toLowerCase() === nftAddress.toLowerCase();
   });
+};
 
-  return nftSource ? nftSource.identifierKey : null;
+export const getIdentifierKeyFromAddress = (nftAddress: string, chainId: number): string | null => {
+  const type = getNftType(nftAddress, chainId);
+  return type ? nftSources[type].identifierKey : null;
 };
 
 /**
@@ -60,13 +57,14 @@ export const getNftByTokenId = async (
   provider: ethers.providers.JsonRpcProvider,
   chainId: number
 ): Promise<Nft | null> => {
+  const type = getNftType(nftAddress, chainId);
+  if (!type) return null;
+
   const uriData = await getTokenUriData(nftAddress, tokenId, provider);
-  const identifierKey = getIdentifierKeyFromAddress(nftAddress, chainId);
+  const image = uriData?.[nftSources[type].identifierKey];
+  if (typeof image !== "string") return null;
 
-  const identifier = identifierKey && uriData?.[identifierKey];
-  if (typeof identifier !== "string") {
-    return null;
-  }
-
-  return Nfts.find((nft) => identifier.includes(nft.identifier)) ?? null;
+  const filename = image.split(/[?#]/, 1)[0].split("/").pop();
+  const identifier = filename?.replace(/\.[^.]+$/, "");
+  return Nfts.find((nft) => nft.type === type && nft.identifier === identifier) ?? null;
 };

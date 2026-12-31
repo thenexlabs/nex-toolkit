@@ -10,7 +10,9 @@ const pathToImages =
   process.env.CI && process.env.GITHUB_WORKSPACE
     ? path.join(process.env.GITHUB_WORKSPACE, "packages", "token-lists", "lists", "images")
     : path.join(path.resolve(), "lists", "images");
-const logoFiles = fs.readdirSync(pathToImages);
+const tokenProperties = schema.definitions.TokenInfo.properties;
+const namePattern = new RegExp(tokenProperties.name.pattern);
+const symbolPattern = new RegExp(tokenProperties.symbol.pattern);
 
 // Interface for Bitquery GraphQL response.
 interface BitqueryEntity {
@@ -97,7 +99,7 @@ const getTokens = async (): Promise<BitqueryEntity[]> => {
  *
  * @returns string
  */
-const getTokenLogo = (address: string): string => {
+const getTokenLogo = (address: string, logoFiles: string[]): string => {
   // Note: fs.existsSync can't be used here because its not case sensetive
   if (logoFiles.includes(`${address}.png`)) {
     return `https://tokens.nexdex.finance/images/${address}.png`;
@@ -106,32 +108,27 @@ const getTokenLogo = (address: string): string => {
   return `https://assets.trustwalletapp.com/blockchains/smartchain/assets/${address}/logo.png`;
 };
 
-/**
- * Main function.
- * Fetch tokems, build list, save list.
- */
 const main = async (): Promise<void> => {
   const tokens = await getTokens();
+  const logoFiles = fs.readdirSync(pathToImages);
 
-  const sanitizedTokens = tokens.reduce((list, item: BitqueryEntity) => {
-    const checksummedAddress = getAddress(item.baseCurrency.address);
-
-    const updatedToken = {
-      name: slugify(item.baseCurrency.name, {
-        replacement: " ",
-        remove: /[^\w\s.]/g,
-      }),
-      symbol: slugify(item.baseCurrency.symbol, {
-        replacement: "-",
-        remove: /[^\w\s.]/g,
-      }).toUpperCase(),
-      address: checksummedAddress,
+  // Only transliterate unsupported characters. Removing valid punctuation can merge distinct names.
+  const sanitizedTokens = tokens.map(({ baseCurrency }) => {
+    const address = getAddress(baseCurrency.address);
+    const tokenName = baseCurrency.name.trim();
+    const tokenSymbol = baseCurrency.symbol.trim();
+    return {
+      name: namePattern.test(tokenName) ? tokenName : slugify(tokenName, { replacement: " ", remove: /[^\w\s.]/g }),
+      symbol: (symbolPattern.test(tokenSymbol)
+        ? tokenSymbol
+        : slugify(tokenSymbol, { replacement: "-", remove: /[^\w\s.]/g })
+      ).toUpperCase(),
+      address,
       chainId: 56,
-      decimals: item.baseCurrency.decimals,
-      logoURI: getTokenLogo(checksummedAddress),
+      decimals: baseCurrency.decimals,
+      logoURI: getTokenLogo(address, logoFiles),
     };
-    return [...list, updatedToken];
-  }, []);
+  });
 
   const ajv = new Ajv({ format: "full" });
   const tokenSchema = { ...schema.properties.tokens, definitions: schema.definitions };

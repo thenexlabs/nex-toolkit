@@ -24,38 +24,26 @@ export const transformProfileResponse = (profileResponse: ProfileResponse): Cont
   };
 };
 
-export const getAchievementTitle = (campaign?: Campaign, campaignId?: string): TranslatableText | undefined => {
-  if (!campaign) {
-    return `Unidentified campaign ${campaignId}`;
+const campaignName = (title: TranslatableText): string => (typeof title === "string" ? title : title.fallback);
+
+export const getAchievementTitle = (campaign?: Campaign, campaignId?: string): TranslatableText => {
+  if (!campaign?.title) {
+    return `Unidentified campaign ${campaignId ?? campaign?.id}`;
   }
-  switch (campaign.type) {
-    case "ifo":
-      return {
-        id: 999,
-        fallback: `IFO Shopper: ${campaign.title}`,
-        data: {
-          name: campaign.title as string,
-        },
-      };
-    default:
-      return campaign.title;
-  }
+  if (campaign.type !== "ifo") return campaign.title;
+
+  const name = campaignName(campaign.title);
+  return { id: 999, fallback: `IFO Shopper: ${name}`, data: { name } };
 };
 
 export const getAchievementDescription = (campaign?: Campaign): TranslatableText | undefined => {
-  if (!campaign) {
-    return "Achievement metadata is not found";
-  }
-  switch (campaign.type) {
-    case "ifo":
-      return {
-        id: 999,
-        fallback: `Committed more than $5 worth of LP in the ${campaign.title} IFO`,
-        data: {
-          name: campaign.title as string,
-        },
-      };
-    default:
-      return campaign.description;
-  }
+  if (!campaign) return "Achievement metadata is not found";
+  if (campaign.type !== "ifo" || !campaign.title) return campaign.description;
+
+  const name = campaignName(campaign.title);
+  return {
+    id: 999,
+    fallback: `Committed more than $5 worth of LP in the ${name} IFO`,
+    data: { name },
+  };
 };
