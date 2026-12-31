@@ -113,13 +113,22 @@ Values come from the NixGuard brand board (2026-09).
 - **Marketing pages** are dark-first and may use **light sections** (`<section data-theme="light">`) for product screenshots, pricing comparisons and long-form copy. Each light band is self-contained, and the page header and footer stay dark.
 - **Full-bleed emerald bands** are allowed on marketing pages only, for partner logo strips and the closing CTA, at most two per page. Text on them is black or Carbon.
 
+### Logo
+
+The NixGuard logo is the original glowing power ring: a white tube with a bright green glow (Jon, 2026-12-31). It is the same at every size, 16 px browser tabs included. The master and every rule for it are in [`brand-assets/nixguard/logo/`](brand-assets/nixguard/logo/README.md).
+
+- **On dark grounds** it stands alone. **On light grounds** it stands on its own black tile, because the white tube disappears on white.
+- **Icons are black to the corners.** Some clients fill transparency with white.
+- **One colour only** where a system allows no more (a menu bar, an Android notification): the same ring, `#3BE33B` on dark and `#157F1F` on white.
+- Never redraw it, recolour it or export it by hand. Change the master and run `build.mjs`.
+
 ### Glow
 
-NixGuard has **no neon bloom**. Its `glow-*` tokens are quiet emerald rings, used for focus, the selected nav item and the hover state of interactive cards.
+NixGuard has **no neon bloom**, with one exception: its logo (above). Its `glow-*` tokens are quiet emerald rings, used for focus, the selected nav item and the hover state of interactive cards.
 
 ### Don't
 
-- Use neon `#00FF41` or `#39FF14`, which belong to NEX Level Labs.
+- Use neon `#00FF41` or `#39FF14`, which belong to NEX Level Labs, or take the logo's green for anything but the logo.
 - Put white text on Emerald.
 - Use the display serif in the app UI.
 - Use purple, violet or any off-palette colour in illustrations. Illustration grounds come from the palette, with Amber as the only secondary hue.
