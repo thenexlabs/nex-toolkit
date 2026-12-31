@@ -74,7 +74,7 @@ export type Team = {
 
 export interface GetProfileResponse {
   hasRegistered: boolean;
-  profile?: Profile;
+  profile: Profile | null;
 }
 
 export interface Profile {
@@ -85,9 +85,8 @@ export interface Profile {
   tokenId: number;
   isActive: boolean;
   username: string;
-  nft?: Nft;
-  team: Team;
-  hasRegistered: boolean;
+  nft?: Nft | null;
+  team: Team | null;
 }
 
 export type TranslatableText =
@@ -112,7 +111,7 @@ export type Campaign = {
 
 export interface Achievement {
   id: string;
-  type: CampaignType;
+  type: CampaignType | "Unknown";
   address: string;
   title: TranslatableText;
   description?: TranslatableText;
@@ -123,5 +122,5 @@ export interface Achievement {
 export interface UserPointIncreaseEvent {
   campaignId: string;
   id: string; // wallet address
-  points: string;
+  points: string | number;
 }

@@ -10,9 +10,12 @@ import { getErc721Contract } from "./contractHelpers";
  * Helpful for looking up the key when all you have is the address
  */
 export const getIdentifierKeyFromAddress = (nftAddress: string, chainId: number): string | null => {
+  if (typeof nftAddress !== "string" || !nftAddress) {
+    return null;
+  }
   const nftSource = Object.values(nftSources).find((nftSourceEntry) => {
     const address = getNftAddress(nftSourceEntry.address, chainId);
-    return address === nftAddress;
+    return address?.toLowerCase() === nftAddress.toLowerCase();
   });
 
   return nftSource ? nftSource.identifierKey : null;
@@ -60,21 +63,10 @@ export const getNftByTokenId = async (
   const uriData = await getTokenUriData(nftAddress, tokenId, provider);
   const identifierKey = getIdentifierKeyFromAddress(nftAddress, chainId);
 
-  // Bail out early if we have no uriData, identifierKey, or the value does not
-  // exist in the object
-  if (!uriData) {
+  const identifier = identifierKey && uriData?.[identifierKey];
+  if (typeof identifier !== "string") {
     return null;
   }
 
-  if (!identifierKey) {
-    return null;
-  }
-
-  if (!uriData[identifierKey]) {
-    return null;
-  }
-
-  return Nfts.find((nft) => {
-    return uriData[identifierKey].includes(nft.identifier);
-  });
+  return Nfts.find((nft) => identifier.includes(nft.identifier)) ?? null;
 };

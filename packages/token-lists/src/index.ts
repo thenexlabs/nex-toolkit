@@ -15,7 +15,10 @@ switch (command) {
     saveList(buildList(listName, versionBump as VersionBump), listName);
     break;
   case "fetch":
-    topTokens();
+    topTokens().catch((error) => {
+      console.error("Failed to update Top 100:", error instanceof Error ? error.message : "Unknown error");
+      process.exitCode = 1;
+    });
     break;
   case "ci-check":
     ciCheck();

@@ -2,11 +2,14 @@ import fs from "fs";
 import path from "path";
 import { request, gql } from "graphql-request";
 import { getAddress } from "@ethersproject/address";
+import Ajv from "ajv";
+import { schema } from "@uniswap/token-lists";
 import slugify from "slugify";
 
-const pathToImages = process.env.CI
-  ? path.join(process.env.GITHUB_WORKSPACE, "packages", "token-lists", "lists", "images")
-  : path.join(path.resolve(), "lists", "images");
+const pathToImages =
+  process.env.CI && process.env.GITHUB_WORKSPACE
+    ? path.join(process.env.GITHUB_WORKSPACE, "packages", "token-lists", "lists", "images")
+    : path.join(path.resolve(), "lists", "images");
 const logoFiles = fs.readdirSync(pathToImages);
 
 // Interface for Bitquery GraphQL response.
@@ -46,62 +49,46 @@ const blacklist: string[] = [
 ];
 
 /**
- * Return today / 1 month ago ISO-8601 DateTime.
- *
- * @returns string[]
- */
-const getDateRange = (): string[] => {
-  const today = new Date();
-  const todayISO = today.toISOString();
-  today.setMonth(today.getMonth() - 1);
-  const monthAgoISO = today.toISOString();
-
-  return [todayISO, monthAgoISO];
-};
-
-/**
  * Fetch Top100 Tokens traded on PancakeSwap v2, ordered by trading volume,
  * for the past 30 days, filtered to remove default / broken tokens.
  *
  * @returns BitqueryEntity[]]
  */
 const getTokens = async (): Promise<BitqueryEntity[]> => {
-  try {
-    const [today, monthAgo] = getDateRange();
+  const till = new Date();
+  const from = new Date(till);
+  from.setUTCDate(from.getUTCDate() - 30);
 
-    const { ethereum } = await request(
-      "https://graphql.bitquery.io/",
-      gql`
-        query ($from: ISO8601DateTime, $till: ISO8601DateTime, $blacklist: [String!]) {
-          ethereum(network: bsc) {
-            dexTrades(
-              options: { desc: "Total_USD", limit: 100 }
-              exchangeName: { is: "Pancake v2" }
-              baseCurrency: { notIn: $blacklist }
-              date: { since: $from, till: $till }
-            ) {
-              Total_USD: tradeAmount(calculate: sum, in: USD)
-              baseCurrency {
-                address
-                name
-                symbol
-                decimals
-              }
+  const { ethereum } = await request(
+    "https://graphql.bitquery.io/",
+    gql`
+      query ($from: ISO8601DateTime, $till: ISO8601DateTime, $blacklist: [String!]) {
+        ethereum(network: bsc) {
+          dexTrades(
+            options: { desc: "Total_USD", limit: 100 }
+            exchangeName: { is: "Pancake v2" }
+            baseCurrency: { notIn: $blacklist }
+            date: { since: $from, till: $till }
+          ) {
+            Total_USD: tradeAmount(calculate: sum, in: USD)
+            baseCurrency {
+              address
+              name
+              symbol
+              decimals
             }
           }
         }
-      `,
-      {
-        from: monthAgo,
-        till: today,
-        blacklist,
       }
-    );
+    `,
+    {
+      from: from.toISOString(),
+      till: till.toISOString(),
+      blacklist,
+    }
+  );
 
-    return ethereum.dexTrades;
-  } catch (error) {
-    return error;
-  }
+  return ethereum.dexTrades;
 };
 
 /**
@@ -124,36 +111,48 @@ const getTokenLogo = (address: string): string => {
  * Fetch tokems, build list, save list.
  */
 const main = async (): Promise<void> => {
-  try {
-    const tokens = await getTokens();
+  const tokens = await getTokens();
 
-    const sanitizedTokens = tokens.reduce((list, item: BitqueryEntity) => {
-      const checksummedAddress = getAddress(item.baseCurrency.address);
+  const sanitizedTokens = tokens.reduce((list, item: BitqueryEntity) => {
+    const checksummedAddress = getAddress(item.baseCurrency.address);
 
-      const updatedToken = {
-        name: slugify(item.baseCurrency.name, {
-          replacement: " ",
-          remove: /[^\w\s.]/g,
-        }),
-        symbol: slugify(item.baseCurrency.symbol, {
-          replacement: "-",
-          remove: /[^\w\s.]/g,
-        }).toUpperCase(),
-        address: checksummedAddress,
-        chainId: 56,
-        decimals: item.baseCurrency.decimals,
-        logoURI: getTokenLogo(checksummedAddress),
-      };
-      return [...list, updatedToken];
-    }, []);
+    const updatedToken = {
+      name: slugify(item.baseCurrency.name, {
+        replacement: " ",
+        remove: /[^\w\s.]/g,
+      }),
+      symbol: slugify(item.baseCurrency.symbol, {
+        replacement: "-",
+        remove: /[^\w\s.]/g,
+      }).toUpperCase(),
+      address: checksummedAddress,
+      chainId: 56,
+      decimals: item.baseCurrency.decimals,
+      logoURI: getTokenLogo(checksummedAddress),
+    };
+    return [...list, updatedToken];
+  }, []);
 
-    const tokenListPath = `${path.resolve()}/src/tokens/nexdex-top-100.json`;
-    console.info("Saving updated list to ", tokenListPath);
-    const stringifiedList = JSON.stringify(sanitizedTokens, null, 2);
-    fs.writeFileSync(tokenListPath, stringifiedList);
-  } catch (error) {
-    console.error(`Error when fetching Top100 Tokens by volume for the past 30 days, error: ${error.message}`);
+  const ajv = new Ajv({ format: "full" });
+  const tokenSchema = { ...schema.properties.tokens, definitions: schema.definitions };
+  if (!ajv.validate(tokenSchema, sanitizedTokens)) {
+    throw new Error(ajv.errorsText());
   }
+
+  const addresses = new Set<string>();
+  const names = new Set<string>();
+  sanitizedTokens.forEach(({ address, name }) => {
+    if (addresses.has(address) || names.has(name.toLowerCase())) {
+      throw new Error("Duplicate token address or name in Top 100");
+    }
+    addresses.add(address);
+    names.add(name.toLowerCase());
+  });
+
+  const tokenListPath = `${path.resolve()}/src/tokens/nexdex-top-100.json`;
+  console.info("Saving updated list to ", tokenListPath);
+  const stringifiedList = JSON.stringify(sanitizedTokens, null, 2);
+  fs.writeFileSync(tokenListPath, stringifiedList);
 };
 
 export default main;

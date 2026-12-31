@@ -40,8 +40,8 @@ class PancakeProfileSdk {
         return "";
       }
 
-      const { username = "" } = await response.json();
-      return username;
+      const { username } = await response.json();
+      return typeof username === "string" ? username : "";
     } catch (error) {
       return "";
     }
@@ -68,6 +68,17 @@ class PancakeProfileSdk {
         return [];
       }
       return data.user.points.reduce((accum: Achievement[], userPoint: UserPointIncreaseEvent) => {
+        if (!userPoint || typeof userPoint.id !== "string" || typeof userPoint.campaignId !== "string") {
+          return accum;
+        }
+        const { points } = userPoint;
+        if (typeof points !== "number" && (typeof points !== "string" || !points.trim())) {
+          return accum;
+        }
+        const value = Number(points);
+        if (!Number.isFinite(value)) {
+          return accum;
+        }
         const campaignMeta = campaignMap.get(userPoint.campaignId);
 
         return [
@@ -79,7 +90,7 @@ class PancakeProfileSdk {
             title: getAchievementTitle(campaignMeta, userPoint.campaignId),
             description: getAchievementDescription(campaignMeta),
             badge: campaignMeta?.badge ?? "unknown",
-            points: Number(userPoint.points),
+            points: value,
           },
         ];
       }, []);
@@ -94,7 +105,7 @@ class PancakeProfileSdk {
    * This data is combined with static team data (images, description, etc) that is stored in constant in this repo.
    * Contract repo - https://github.com/pancakeswap/pancake-contracts/tree/master/projects/profile-nft-gamification
    */
-  getTeam = async (teamId: number): Promise<Team> => {
+  getTeam = async (teamId: number): Promise<Team | null> => {
     try {
       const {
         0: teamName,
@@ -103,6 +114,10 @@ class PancakeProfileSdk {
         4: isJoinable,
       } = await this.profileContract.getTeamProfile(teamId);
       const staticTeamInfo = teamsList.find((staticTeam) => staticTeam.id === teamId);
+
+      if (!staticTeamInfo) {
+        return null;
+      }
 
       return {
         ...staticTeamInfo,
@@ -124,7 +139,7 @@ class PancakeProfileSdk {
    * NFT's bunnyId is retrieved from PancakeBunnies contract and mapped to static NFT data stored in constant.
    * Contracts repo - https://github.com/pancakeswap/pancake-contracts/tree/master/projects/profile-nft-gamification
    */
-  getProfile = async (address: string): Promise<GetProfileResponse> => {
+  getProfile = async (address: string): Promise<GetProfileResponse | null> => {
     try {
       const hasRegistered = (await this.profileContract.hasRegistered(address)) as boolean;
 
@@ -139,23 +154,27 @@ class PancakeProfileSdk {
 
       // If the profile is not active the tokenId returns 0, which is still a valid token id
       // so only fetch the nft data if active
-      let nft: Nft;
+      let nft: Nft | null | undefined;
       if (isActive) {
         nft = await getNftByTokenId(nftAddress, tokenId, this.provider, this.chainId);
         const avatar = nft ? `https://pancakeswap.finance/images/nfts/${nft.images.sm}` : undefined;
         // Save the preview image in a cookie so it can be used on the exchange
         // TODO v2: optional (and configurable) Cookies.set
-        Cookies.set(
-          `profile_${address}`,
-          {
-            username,
-            avatar,
-          },
-          { domain: "pancakeswap.finance", secure: true, expires: 30 }
-        );
+        try {
+          Cookies.set(
+            `profile_${address}`,
+            {
+              username,
+              avatar,
+            },
+            { domain: "pancakeswap.finance", secure: true, expires: 30 }
+          );
+        } catch {
+          // Browsers can block cookies even when the profile was fetched successfully.
+        }
       }
 
-      const profile = {
+      const profile: Profile = {
         userId,
         points,
         teamId,
@@ -165,7 +184,7 @@ class PancakeProfileSdk {
         isActive,
         nft,
         team,
-      } as Profile;
+      };
 
       return { hasRegistered, profile };
     } catch (error) {

@@ -9,7 +9,9 @@ export type ProfileResponse = {
   5: boolean;
 };
 
-export const transformProfileResponse = (profileResponse: ProfileResponse): Partial<Profile> => {
+type ContractProfile = Pick<Profile, "userId" | "points" | "teamId" | "tokenId" | "nftAddress" | "isActive">;
+
+export const transformProfileResponse = (profileResponse: ProfileResponse): ContractProfile => {
   const { 0: userId, 1: numberPoints, 2: teamId, 3: nftAddress, 4: tokenId, 5: isActive } = profileResponse;
 
   return {
@@ -22,7 +24,7 @@ export const transformProfileResponse = (profileResponse: ProfileResponse): Part
   };
 };
 
-export const getAchievementTitle = (campaign?: Campaign, campaignId?: string): TranslatableText => {
+export const getAchievementTitle = (campaign?: Campaign, campaignId?: string): TranslatableText | undefined => {
   if (!campaign) {
     return `Unidentified campaign ${campaignId}`;
   }
@@ -40,7 +42,7 @@ export const getAchievementTitle = (campaign?: Campaign, campaignId?: string): T
   }
 };
 
-export const getAchievementDescription = (campaign?: Campaign): TranslatableText => {
+export const getAchievementDescription = (campaign?: Campaign): TranslatableText | undefined => {
   if (!campaign) {
     return "Achievement metadata is not found";
   }
